@@ -1,5 +1,6 @@
 import {
   validateContentRecommendationsResponse,
+  validateDeviceInfoResponse,
   validateOpenContentRequest,
   validateSearchContentRequest,
   validateSearchContentResponse,
@@ -16,7 +17,7 @@ describe("DAB 2.1 settings schema validation", () => {
       contrast: { min: 0, max: 100 },
       timeZone: ["Europe/Helsinki", "UTC"],
       screenSaver: true,
-      screenSaverTimeout: { min: 10, max: 600 },
+      screenSaverMinTimeout: 5,
       personalizedAds: true,
       highContrastText: true,
       identifierForAdvertising: true
@@ -49,7 +50,7 @@ describe("DAB 2.1 settings schema validation", () => {
       highContrastText: false,
       screenSaver: true,
       screenSaverTimeout: 300,
-      identifierForAdvertising: null
+      identifierForAdvertising: "38400000-8cf0-11bd-b23e-10b96e40000d"
     };
 
     expect(validateSetSystemSettingsRequest(request)).toBeNull();
@@ -87,6 +88,98 @@ describe("DAB 2.1 settings schema validation", () => {
     expect(validateSetSystemSettingsRequest({ outputResolution: { width: 3840, height: 2160 } })).toMatch(/invalid value/i);
     expect(validateSystemSettingsListResponse({ status: 200, outputResolution: ["2160p"] })).toMatch(/outputResolution/);
   });
+
+  // Sample responses from the DAB 2.1 spec
+  const specListResponse = {
+    status: 200,
+    language: ["en-US", "es"],
+    outputResolution: [{ width: 3840, height: 2160, frequency: 60 }, { width: 1920, height: 1080, frequency: 60 }],
+    memc: false,
+    cec: true,
+    lowLatencyMode: true,
+    matchContentFrameRate: ["EnabledAlways", "EnabledSeamlessOnly", "Disabled"],
+    hdrOutputMode: ["AlwaysHdr", "HdrOnPlayback", "DisableHdr"],
+    pictureMode: ["Standard", "Dynamic", "Movie"],
+    brightness: { min: 1, max: 100 },
+    contrast: { min: 0, max: 50 },
+    audioOutputMode: ["Stereo", "Auto"],
+    audioOutputSource: ["HDMI", "Optical"],
+    videoInputSource: [],
+    audioVolume: { min: 0, max: 100 },
+    mute: false,
+    timeZone: ["America/New_York", "America/Los_Angeles", "Europe/London", "Asia/Tokyo"],
+    textToSpeech: true,
+    screenSaver: true,
+    screenSaverMinTimeout: 5,
+    personalizedAds: true,
+    highContrastText: true,
+    identifierForAdvertising: true
+  };
+
+  const specGetResponse = {
+    status: 200,
+    language: "en-US",
+    outputResolution: { width: 3840, height: 2160, frequency: 60 },
+    memc: false,
+    cec: true,
+    lowLatencyMode: true,
+    matchContentFrameRate: "EnabledSeamlessOnly",
+    hdrOutputMode: "AlwaysHdr",
+    pictureMode: "Standard",
+    brightness: 55,
+    contrast: 50,
+    audioOutputMode: "Auto",
+    audioOutputSource: "HDMI",
+    videoInputSource: "HDMI1",
+    audioVolume: 20,
+    mute: false,
+    timeZone: "America/Los_Angeles",
+    textToSpeech: true,
+    screenSaver: true,
+    screenSaverTimeout: 600,
+    personalizedAds: true,
+    highContrastText: false,
+    identifierForAdvertising: "38400000-8cf0-11bd-b23e-10b96e40000d"
+  };
+
+  test("spec sample responses are accepted", () => {
+    expect(validateSystemSettingsListResponse(specListResponse)).toBeNull();
+    expect(validateSystemSettingsGetResponse(specGetResponse)).toBeNull();
+  });
+
+  test("system/settings/list carries screenSaverMinTimeout, at most 60", () => {
+    expect(validateSystemSettingsListResponse({ status: 200, screenSaverMinTimeout: 60 })).toBeNull();
+    expect(validateSystemSettingsListResponse({ status: 200, screenSaverMinTimeout: 61 })).toMatch(/screenSaverMinTimeout/);
+    expect(validateSystemSettingsListResponse({ status: 200, screenSaverTimeout: { min: 10, max: 600 } }))
+      .toMatch(/screenSaverTimeout/);
+  });
+
+  test.each([
+    ["brightness", true],
+    ["contrast", false],
+    ["timeZone", true],
+    ["audioOutputSource", ["Bluetooth"]],
+    ["pictureMode", ["Vivid"]]
+  ])("system/settings/list rejects %s: %j", (key, value) => {
+    expect(validateSystemSettingsListResponse({ status: 200, [key]: value })).toMatch(new RegExp(key));
+  });
+
+  test("enum settings accept the DAB 2.1 values only", () => {
+    expect(validateSetSystemSettingsRequest({ audioOutputSource: "WirelessSpeakers" })).toBeNull();
+    expect(validateSetSystemSettingsRequest({ videoInputSource: "USB" })).toBeNull();
+    expect(validateSystemSettingsListResponse({ status: 200, videoInputSource: ["USB", "HDMI1"] })).toBeNull();
+
+    expect(validateSetSystemSettingsRequest({ audioOutputSource: "Bluetooth" })).toMatch(/invalid value/i);
+    expect(validateSetSystemSettingsRequest({ hdrOutputMode: "Always" })).toMatch(/invalid value/i);
+    expect(validateSystemSettingsGetResponse({ status: 200, matchContentFrameRate: "Enabled" }))
+      .toMatch(/matchContentFrameRate/);
+  });
+
+  test("identifierForAdvertising is a string in get and set", () => {
+    expect(validateSetSystemSettingsRequest({ identifierForAdvertising: null })).toMatch(/invalid value/i);
+    expect(validateSystemSettingsGetResponse({ status: 200, identifierForAdvertising: true }))
+      .toMatch(/identifierForAdvertising/);
+  });
 });
 
 describe("DAB 2.1 content schema validation", () => {
@@ -118,6 +211,10 @@ describe("DAB 2.1 content schema validation", () => {
     expect(validateOpenContentRequest({ entryId: "abc" })).toBeNull();
   });
 
+  test("content/open requires entryId", () => {
+    expect(validateOpenContentRequest({ contentId: "abc" })).toContain("entryId");
+  });
+
   test("invalid ContentEntry is rejected", () => {
     const invalidEntry = { ...validEntry };
     delete invalidEntry.poster;
@@ -136,5 +233,11 @@ describe("DAB 2.1 content schema validation", () => {
 
   test("existing non-content operations are not affected", () => {
     expect(validateSetSystemSettingsRequest({ mute: true })).toBeNull();
+  });
+});
+
+describe("device/info validation", () => {
+  test("does not check identifierForAdvertising, which is not part of device/info", () => {
+    expect(validateDeviceInfoResponse({ status: 200, identifierForAdvertising: "" })).toBeNull();
   });
 });
