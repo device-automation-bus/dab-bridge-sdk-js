@@ -32,6 +32,12 @@ Here is a brief visualization of how the bridge works end-to-end. Details can be
 
 Run sanity unit tests using `npm run test`, and use the Compliance Suite tool to run tests end-to-end with the device.
 
+`npm run test:integration` runs the bridge against a real MQTT broker, with a test device in place of `PartnerDabDevice`. The broker defaults to `mqtt://localhost:1883`. Set `DAB_BROKER_URI` to use another one, for example the mosquitto of a target board:
+
+```
+DAB_BROKER_URI=mqtt://<board-ip>:1883 npm run test:integration
+```
+
 ## CLI Parameters
 
 ```
