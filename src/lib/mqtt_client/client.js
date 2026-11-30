@@ -19,6 +19,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { TimeoutError } from './error.js';
 import { convertPattern } from './util.js';
 import { getRequestTimeoutMs } from '../../interface/dab_operation_timeouts.js';
+import { getLatencyBudgetMs } from '../../interface/dab_latency_budgets.js';
 import ee2pkg from 'eventemitter2';
 const { EventEmitter2 } = ee2pkg;
 import {getLogger} from "../util.js";
@@ -147,48 +148,55 @@ export class Client {
     };
   }
 
-  async discovery(topic, options = {qos: 2}){
+  /**
+   * Publishes a request to dab/<topic> and collects the successful responses
+   * of all devices until the timeout ends.
+   * @param  {string} topic e.g. "discovery"
+   * @param  {Object} payload
+   * @param  {MqttOptions} options
+   * @returns {Promise<Object[]>} responses
+   */
+  async discovery(topic, payload = {}, options = {qos: 2}) {
     const requestId = uuidv4();
-    const requestTopic = topic;
+    const requestTopic = `dab/${topic}`;
     const responseTopic = `_response/${requestTopic}/${requestId}`;
 
     // shorter timeout for discovery
-    const timeout = 10000;
-    options = Object.assign(
+    const { timeoutMs = 10000, ...mqttOptions } = options || {};
+    const publishOptions = Object.assign(
       {
           properties: {
             responseTopic: responseTopic,
             correlationData: requestId
           }
       },
-      options
+      mqttOptions
       );
-    
 
     return new Promise((resolve, reject) => {
-      let timer;
-      let response_list;
+      const responses = [];
       const subscription = this.subscribe(responseTopic, async function (msg, pkg) {
         // Checks for the correct correlation Data.
-        if (pkg.correlationData != requestId) {
+        if (pkg.properties?.correlationData?.toString() !== requestId) {
           return;
         }
-        subscription.end();
-        clearTimeout(timer);
-
         if (msg.status > 299) {
-          reject(msg);
-        } else {
-          response_list.add(msg);
+          logger.warn(`Discovery error response: ${JSON.stringify(msg)}`);
+          return;
         }
+        responses.push(msg);
       });
 
-      timer = setTimeout(async function () {
+      const timer = setTimeout(function () {
         subscription.end();
-        resolve(response_list);
-      }, timeout);
+        resolve(responses);
+      }, timeoutMs);
 
-      this.publish(requestTopic, payload, options).catch(reject);
+      this.publish(requestTopic, payload, publishOptions).catch((error) => {
+        clearTimeout(timer);
+        subscription.end();
+        reject(error);
+      });
     });
   }
 
@@ -305,21 +313,46 @@ export class Client {
         );
       } else {
         const responseTopic = pkg.properties.responseTopic;
+        const startMs = Date.now();
+        // DAB device operation, e.g. applications/list in dab/<deviceId>/applications/list.
+        // Bridge topics and dab/discovery have no latency budget.
+        const operation = /^dab\/(?!bridge\/)[^/]+\/(.+)$/.exec(pkg.topic)?.[1];
+        let budgetChecked = false;
+        // Publishes a response and warns once if the first one missed the spec latency budget.
+        const publishResponse = async (response) => {
+          logger.debug(`Responding on topic ${responseTopic} with message ${JSON.stringify(response)}`);
+          await this.publish(responseTopic, response, {properties: {correlationData: correlationData}});
+          if (operation && !budgetChecked) {
+            budgetChecked = true;
+            const elapsedMs = Date.now() - startMs;
+            const budgetMs = getLatencyBudgetMs(operation, msg);
+            if (elapsedMs > budgetMs) {
+              logger.warn(`${operation} answered in ${elapsedMs} ms, over its ${budgetMs} ms latency budget`);
+            }
+          }
+        };
         try {
           const resultMsg = await handler(
             msg,
             pkg.topic.substring(0, topic.lastIndexOf("/"))
           );
-          logger.debug(`Responding on topic ${responseTopic} with message ${JSON.stringify(resultMsg)}`);
-          return this.publish(responseTopic, resultMsg, {properties: {correlationData: correlationData}});
+          // An array or async iterable is a series of responses to the same
+          // request, e.g. system/logs/stop-collection chunks. Publish each one
+          // in order with the same correlationData.
+          if (Array.isArray(resultMsg) || typeof resultMsg?.[Symbol.asyncIterator] === "function") {
+            for await (const response of resultMsg) {
+              await publishResponse(response);
+            }
+            return;
+          }
+          return publishResponse(resultMsg);
         } catch (error) {
           const status = error.status || 500;
-          return this.publish(responseTopic, {
+          return publishResponse({
             status: status,
             error: JSON.stringify(serializeError(error)),
             request: msg
-          },
-          {properties: {correlationData: correlationData}});
+          });
         }
       }
     });

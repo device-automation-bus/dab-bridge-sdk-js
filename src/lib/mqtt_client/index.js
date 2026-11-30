@@ -51,6 +51,14 @@ export class MqttClient {
     }
 
     /**
+     * Topics registered with handle()
+     * @returns {string[]}
+     */
+    get paths() {
+        return this.#handlers.map(({ path }) => path);
+    }
+
+    /**
      * Publishes a request to a topic and waits for a response or timeout to occur
      * @param  {string} topic
      * @param  {{}} payload
@@ -58,6 +66,17 @@ export class MqttClient {
      */
     request(topic, payload, options) {
         return this.#mqtt.request.call(this.#mqtt, topic, payload, options);
+    }
+
+    /**
+     * Publishes a request to dab/<topic> and collects the responses of all
+     * devices until the timeout ends
+     * @param  {string} topic
+     * @param  {{}} [payload]
+     * @param  {MqttOptions} [options]
+     */
+    discovery(topic, payload, options) {
+        return this.#mqtt.discovery.call(this.#mqtt, topic, payload, options);
     }
 
     /**

@@ -32,6 +32,12 @@ Here is a brief visualization of how the bridge works end-to-end. Details can be
 
 Run sanity unit tests using `npm run test`, and use the Compliance Suite tool to run tests end-to-end with the device.
 
+`npm run test:integration` runs the bridge against a real MQTT broker, with a test device in place of `PartnerDabDevice`. The broker defaults to `mqtt://localhost:1883`. Set `DAB_BROKER_URI` to use another one, for example the mosquitto of a target board:
+
+```
+DAB_BROKER_URI=mqtt://<board-ip>:1883 npm run test:integration
+```
+
 ## CLI Parameters
 
 ```
@@ -46,8 +52,24 @@ Options:
   -b, --brokerURI <string> The URI of the MQTT broker. Defaults to mqtt://localhost:1883 if blank.
                            Example: -b http://192.168.1.123 (Optional) 
                            
+  --virtual                Onboard VirtualDabDevice instead of PartnerDabDevice, a device simulated in
+                           memory that needs no hardware. Accepts any IP in add-device. (Optional)
+
   -h, --help               Display help for command
 ```
+
+## Virtual device
+
+`src/partner/virtual_dab_device.js` is a complete example implementation of `DabDeviceInterface`. Use it as a template next to `PartnerDabDevice`: it implements every DAB 2.1 operation on a device simulated in memory (application states, settings, power mode, voice, chunked logs). It needs no hardware, so you can also use it to try the bridge and to run the DAB Compliance Suite end to end.
+
+To use it, start the bridge with `--virtual` and onboard any IP:
+
+```
+$ node src/index.js --virtual -i virtual-bridge
+$ mosquitto_pub -t dab/bridge/virtual-bridge/add-device -m '{ "ip": "127.0.0.1" }' -D publish response-topic "my/response/topic"
+```
+
+The Device ID is `virtual-<ip>` with `.` replaced by `_`, here `virtual-127_0_0_1`. Use it in DAB topics and in the Compliance Suite (`-I virtual-127_0_0_1`).
 
 ### Examples
 
@@ -74,6 +96,10 @@ The result will be published in `my/response/topic`.
     "deviceId": <dab-device-id> // Uniquely generated ID for the added device, use this for any DAB operations moving forward
 }
 ```
+
+The Device ID should stay the same across bridge restarts and factory resets. Implement `PartnerDabDevice.getDeviceId()` to derive it from a stable device property, such as the serial number or MAC address. Otherwise, the bridge generates a random one.
+
+If the device IP changes, for example after `system/network-reset`, add the device again with its new IP. When it has the same Device ID, the bridge replaces the old entry.
 
 ### Removing a device from the bridge
 
@@ -120,3 +146,48 @@ mosquitto_pub -t dab/device0/applications/launch -m '{ "appId": "Cobalt" }' -D p
 ```
 mosquitto_pub -t dab/device0/system/settings/list -m '{}' -D publish response-topic "my/response/topic"
 ```
+
+#### List the operations a device supports
+
+```
+mosquitto_pub -t dab/device0/operations/list -m '{}' -D publish response-topic "my/response/topic"
+```
+
+### DAB 2.1 operations
+
+#### Get and set the power mode
+
+```
+mosquitto_pub -t dab/device0/system/power-mode/get -m '{}' -D publish response-topic "my/response/topic"
+mosquitto_pub -t dab/device0/system/power-mode/set -m '{ "powerMode": "Standby" }' -D publish response-topic "my/response/topic"
+```
+
+The power modes are `Active`, `Standby` and `Deep Sleep`.
+
+#### Exit an application to the background
+
+```
+mosquitto_pub -t dab/device0/applications/exit -m '{ "appId": "Cobalt", "background": true }' -D publish response-topic "my/response/topic"
+```
+
+#### Install an application
+
+```
+mosquitto_pub -t dab/device0/applications/install -m '{ "appId": "Cobalt", "url": "https://example.com/cobalt.pkg", "timeout": 60 }' -D publish response-topic "my/response/topic"
+```
+
+#### Search and open content
+
+```
+mosquitto_pub -t dab/device0/content/search -m '{ "searchText": "nature" }' -D publish response-topic "my/response/topic"
+mosquitto_pub -t dab/device0/content/open -m '{ "entryId": "<entry-id>" }' -D publish response-topic "my/response/topic"
+```
+
+#### Collect system logs
+
+```
+mosquitto_pub -t dab/device0/system/logs/start-collection -m '{}' -D publish response-topic "my/response/topic"
+mosquitto_pub -t dab/device0/system/logs/stop-collection -m '{}' -D publish response-topic "my/response/topic"
+```
+
+`stop-collection` answers with several responses on the response topic. Each one carries a `logArchive` chunk and `remainingChunks`, which reaches 0 on the last one.
