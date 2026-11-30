@@ -75,6 +75,10 @@ The result will be published in `my/response/topic`.
 }
 ```
 
+The Device ID should stay the same across bridge restarts and factory resets. Implement `PartnerDabDevice.getDeviceId()` to derive it from a stable device property, such as the serial number or MAC address. Otherwise, the bridge generates a random one.
+
+If the device IP changes, for example after `system/network-reset`, add the device again with its new IP. When it has the same Device ID, the bridge replaces the old entry.
+
 ### Removing a device from the bridge
 
 To remove a device from the bridge with `mosquitto_pub` :
