@@ -52,8 +52,24 @@ Options:
   -b, --brokerURI <string> The URI of the MQTT broker. Defaults to mqtt://localhost:1883 if blank.
                            Example: -b http://192.168.1.123 (Optional) 
                            
+  --virtual                Onboard VirtualDabDevice instead of PartnerDabDevice, a device simulated in
+                           memory that needs no hardware. Accepts any IP in add-device. (Optional)
+
   -h, --help               Display help for command
 ```
+
+## Virtual device
+
+`src/partner/virtual_dab_device.js` is a complete example implementation of `DabDeviceInterface`. Use it as a template next to `PartnerDabDevice`: it implements every DAB 2.1 operation on a device simulated in memory (application states, settings, power mode, voice, chunked logs). It needs no hardware, so you can also use it to try the bridge and to run the DAB Compliance Suite end to end.
+
+To use it, start the bridge with `--virtual` and onboard any IP:
+
+```
+$ node src/index.js --virtual -i virtual-bridge
+$ mosquitto_pub -t dab/bridge/virtual-bridge/add-device -m '{ "ip": "127.0.0.1" }' -D publish response-topic "my/response/topic"
+```
+
+The Device ID is `virtual-<ip>` with `.` replaced by `_`, here `virtual-127_0_0_1`. Use it in DAB topics and in the Compliance Suite (`-I virtual-127_0_0_1`).
 
 ### Examples
 

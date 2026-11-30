@@ -38,14 +38,17 @@ export class DabBridge {
      * "roku", one available bridge API topic would be dab/bridge/roku/add-device.
      * @param bridgeID The ID used to represent this bridge in the MQTT ecosystem.
      *                  If not provided, a random uuid will be generated instead.
+     * @param DeviceClass The DabDeviceInterface implementation that add-device onboards. Defaults to
+     *                    PartnerDabDevice.
      */
-    constructor(bridgeID) {
+    constructor(bridgeID, DeviceClass = PartnerDabDevice) {
         logger.info("Constructing DabBridge with BridgeID=" + bridgeID);
         if (bridgeID) {
             this.bridgeID = bridgeID;
         } else {
             this.bridgeID = uuidv4();
         }
+        this.DeviceClass = DeviceClass;
         this.deviceMap = new Map(); // key: deviceIP, value: DabDevice object / instance
     }
 
@@ -134,7 +137,7 @@ export class DabBridge {
      * @param params.ip IP address for the device we would like to onboard into the Bridge for DAB Translation
      * @param params.skipValidation Dev param to skip compatibility checks and directly onboard.
      * @param params.dabDeviceId Dev param to force a specific deviceId to use during onboarding. Careful about overlaps!
-     *                           Without it, the Device ID comes from PartnerDabDevice.getDeviceId(), or is random.
+     *                           Without it, the Device ID comes from the device class getDeviceId(), or is random.
      *                           A device already onboarded with the same Device ID and another IP is replaced.
      * @returns dabResponse -- {status, !error}
      */
@@ -154,7 +157,7 @@ export class DabBridge {
 
         let dabDeviceInstance = null;
         try {
-            if(!params.skipValidation && !await PartnerDabDevice.isCompatible(params.ip))
+            if(!params.skipValidation && !await this.DeviceClass.isCompatible(params.ip))
                 return this.dabResponse(500,
                     "This target device cannot be bridged by this implementation. " +
                     "isTargetDABCompatible() returned false.");
@@ -162,7 +165,7 @@ export class DabBridge {
             let dabDeviceId = params.dabDeviceId;
             if (!dabDeviceId) {
                 // A Device ID derived from a stable device property survives bridge restarts and factory resets.
-                const partnerDeviceId = await PartnerDabDevice.getDeviceId?.(params.ip);
+                const partnerDeviceId = await this.DeviceClass.getDeviceId?.(params.ip);
                 dabDeviceId = typeof partnerDeviceId === "string"
                     ? partnerDeviceId.toLowerCase().replace(/[^a-z0-9_-]/g, "_")
                     : "";
@@ -179,7 +182,7 @@ export class DabBridge {
                 }
             }
 
-            dabDeviceInstance = new PartnerDabDevice(dabDeviceId, params.ip);
+            dabDeviceInstance = new this.DeviceClass(dabDeviceId, params.ip);
             await dabDeviceInstance.init(this.mqttBrokerUri);
         } catch (err) {
             return this.dabResponse(500, err.toString());
