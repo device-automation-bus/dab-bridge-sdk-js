@@ -21,3 +21,11 @@ describe("DabDeviceInterface.dabResponse()", () => {
     expect(() => device.dabResponse(500)).toThrow("Error message must be returned");
   });
 });
+
+describe("DabDeviceInterface.stopAppTelemetryImpl()", () => {
+  test("names the app that has no telemetry running", async () => {
+    const device = new TestDevice("test-device");
+    await expect(device.stopAppTelemetryImpl({ appId: "netflix" }))
+      .resolves.toEqual({ status: 400, error: "App telemetry for netflix not started" });
+  });
+});
