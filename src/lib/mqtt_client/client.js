@@ -147,48 +147,55 @@ export class Client {
     };
   }
 
-  async discovery(topic, options = {qos: 2}){
+  /**
+   * Publishes a request to dab/<topic> and collects the successful responses
+   * of all devices until the timeout ends.
+   * @param  {string} topic e.g. "discovery"
+   * @param  {Object} payload
+   * @param  {MqttOptions} options
+   * @returns {Promise<Object[]>} responses
+   */
+  async discovery(topic, payload = {}, options = {qos: 2}) {
     const requestId = uuidv4();
-    const requestTopic = topic;
+    const requestTopic = `dab/${topic}`;
     const responseTopic = `_response/${requestTopic}/${requestId}`;
 
     // shorter timeout for discovery
-    const timeout = 10000;
-    options = Object.assign(
+    const { timeoutMs = 10000, ...mqttOptions } = options || {};
+    const publishOptions = Object.assign(
       {
           properties: {
             responseTopic: responseTopic,
             correlationData: requestId
           }
       },
-      options
+      mqttOptions
       );
-    
 
     return new Promise((resolve, reject) => {
-      let timer;
-      let response_list;
+      const responses = [];
       const subscription = this.subscribe(responseTopic, async function (msg, pkg) {
         // Checks for the correct correlation Data.
-        if (pkg.correlationData != requestId) {
+        if (pkg.properties?.correlationData?.toString() !== requestId) {
           return;
         }
-        subscription.end();
-        clearTimeout(timer);
-
         if (msg.status > 299) {
-          reject(msg);
-        } else {
-          response_list.add(msg);
+          logger.warn(`Discovery error response: ${JSON.stringify(msg)}`);
+          return;
         }
+        responses.push(msg);
       });
 
-      timer = setTimeout(async function () {
+      const timer = setTimeout(function () {
         subscription.end();
-        resolve(response_list);
-      }, timeout);
+        resolve(responses);
+      }, timeoutMs);
 
-      this.publish(requestTopic, payload, options).catch(reject);
+      this.publish(requestTopic, payload, publishOptions).catch((error) => {
+        clearTimeout(timer);
+        subscription.end();
+        reject(error);
+      });
     });
   }
 

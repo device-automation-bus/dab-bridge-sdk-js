@@ -61,6 +61,17 @@ export class MqttClient {
     }
 
     /**
+     * Publishes a request to dab/<topic> and collects the responses of all
+     * devices until the timeout ends
+     * @param  {string} topic
+     * @param  {{}} [payload]
+     * @param  {MqttOptions} [options]
+     */
+    discovery(topic, payload, options) {
+        return this.#mqtt.discovery.call(this.#mqtt, topic, payload, options);
+    }
+
+    /**
      * Subscribes to a topic, invoking callback function on each new message
      * until subscription.end() is called
      * @param  {string} topic
