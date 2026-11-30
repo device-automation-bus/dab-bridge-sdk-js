@@ -339,10 +339,10 @@ export class DabDeviceInterface {
      */
     stopAppTelemetryImpl = async (data) => {
         if (typeof data.appId !== "string")
-            return this.dabResponse(400, "'app' must be set as the application id to stop sending telemetry");
+            return this.dabResponse(400, "'appId' must be set as the application id to stop sending telemetry");
 
         if (!this.telemetry[data.appId]) {
-            return this.dabResponse(400, "Device telemetry for ${data.appId} not started");
+            return this.dabResponse(400, `App telemetry for ${data.appId} not started`);
         } else {
             clearInterval(this.telemetry[data.appId]);
             delete this.telemetry[data.appId];

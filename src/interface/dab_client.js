@@ -61,11 +61,15 @@ export class DabClient {
     }
 
     async version() {
-        return await this.client.subscribeOnce(topics.DAB_VERSION_TOPIC);
+        return await this.client.request(
+            topics.DAB_VERSION_TOPIC
+        )
     }
 
     async deviceInfo() {
-        return await this.client.subscribeOnce(topics.DEVICE_INFO_TOPIC);
+        return await this.client.request(
+            topics.DEVICE_INFO_TOPIC
+        )
     }
 
     async listApps() {
@@ -102,12 +106,12 @@ export class DabClient {
         )
     }
 
-    async exitApp(appId, force=false) {
+    async exitApp(appId, background=false) {
         return await this.client.request(
             topics.APPLICATIONS_EXIT_TOPIC,
             {
                 appId: appId,
-                force: force
+                background: background
             }
         )
     }
@@ -118,6 +122,66 @@ export class DabClient {
             {
                 appId: appId,
                 parameters: parameters
+            }
+        )
+    }
+
+    async launchAppWithContent(appId, contentId, parameters) {
+        return await this.client.request(
+            topics.APPLICATIONS_LAUNCH_WITH_CONTENT_TOPIC,
+            {
+                appId: appId,
+                contentId: contentId,
+                parameters: parameters
+            }
+        )
+    }
+
+    async getAppState(appId) {
+        return await this.client.request(
+            topics.APPLICATIONS_GET_STATE_TOPIC,
+            {
+                appId: appId
+            }
+        )
+    }
+
+    async installApp(appId, url, format, timeout) {
+        return await this.client.request(
+            topics.APPLICATIONS_INSTALL_TOPIC,
+            {
+                appId: appId,
+                url: url,
+                format: format,
+                timeout: timeout
+            }
+        )
+    }
+
+    async uninstallApp(appId) {
+        return await this.client.request(
+            topics.APPLICATIONS_UNINSTALL_TOPIC,
+            {
+                appId: appId
+            }
+        )
+    }
+
+    async clearAppData(appId) {
+        return await this.client.request(
+            topics.APPLICATIONS_CLEAR_DATA_TOPIC,
+            {
+                appId: appId
+            }
+        )
+    }
+
+    async installAppFromAppStore(appId, appStoreId) {
+        return await this.client.request(
+            topics.APPLICATIONS_INSTALL_FROM_APP_STORE_TOPIC,
+            {
+                appId: appId,
+                appStoreId: appStoreId
             }
         )
     }
@@ -141,11 +205,11 @@ export class DabClient {
         )
     }
 
-    async startDeviceTelemetry(frequency){
+    async startDeviceTelemetry(duration){
         return await this.client.request(
             topics.DEVICE_TELEMETRY_START_TOPIC,
             {
-                frequency: frequency
+                duration: duration
             }
         )
     }
@@ -156,12 +220,12 @@ export class DabClient {
         )
     }
 
-    async startAppTelemetry(appId, frequency){
+    async startAppTelemetry(appId, duration){
         return await this.client.request(
             topics.APP_TELEMETRY_START_TOPIC,
             {
-                app: appId,
-                frequency: frequency
+                appId: appId,
+                duration: duration
             }
         )
     }
@@ -170,7 +234,7 @@ export class DabClient {
         return await this.client.request(
             topics.APP_TELEMETRY_STOP_TOPIC,
             {
-                app: appId
+                appId: appId
             }
         )
     }
@@ -178,6 +242,45 @@ export class DabClient {
     async restart(){
         return await this.client.request(
             topics.SYSTEM_RESTART_TOPIC
+        )
+    }
+
+    async getPowerMode(){
+        return await this.client.request(
+            topics.SYSTEM_POWER_MODE_GET_TOPIC
+        )
+    }
+
+    async setPowerMode(powerMode){
+        return await this.client.request(
+            topics.SYSTEM_POWER_MODE_SET_TOPIC,
+            {
+                powerMode: powerMode
+            }
+        )
+    }
+
+    async factoryReset(){
+        return await this.client.request(
+            topics.SYSTEM_FACTORY_RESET_TOPIC
+        )
+    }
+
+    async networkReset(){
+        return await this.client.request(
+            topics.SYSTEM_NETWORK_RESET_TOPIC
+        )
+    }
+
+    async startLogCollection(){
+        return await this.client.request(
+            topics.SYSTEM_LOGS_START_COLLECTION_TOPIC
+        )
+    }
+
+    async stopLogCollection(){
+        return await this.client.request(
+            topics.SYSTEM_LOGS_STOP_COLLECTION_TOPIC
         )
     }
 
