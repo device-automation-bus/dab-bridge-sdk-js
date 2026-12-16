@@ -30,6 +30,22 @@ export class PartnerDabDevice extends DabDeviceInterface {
     }
 
     /**
+     * Optional. Given a deviceIP, returns a Device ID derived from a stable device property, such as the serial
+     * number or MAC address. The DAB spec requires the same Device ID after system/factory-reset, and a stable one
+     * also survives bridge restarts. The bridge lowercases it and replaces characters outside [a-z0-9_-] with '_'.
+     *
+     * This function is static, and is called during add-device after isCompatible(), unless add-device sets
+     * dabDeviceId. If it returns nothing, the bridge uses a random Device ID.
+     *
+     * @param deviceIP The target IP address of the device being onboarded.
+     * @returns {Promise<string|undefined>}
+     */
+    static async getDeviceId(deviceIP){
+        // e.g. return `stb-${await readSerialNumber(deviceIP)}`;
+        return undefined;
+    }
+
+    /**
      * This constructor is called by the Bridge after isTargetDABCompatible() return true, but before any other DAB
      * operation functions are invoked.
      *
