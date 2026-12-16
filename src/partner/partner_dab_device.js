@@ -30,6 +30,22 @@ export class PartnerDabDevice extends DabDeviceInterface {
     }
 
     /**
+     * Optional. Given a deviceIP, returns a Device ID derived from a stable device property, such as the serial
+     * number or MAC address. The DAB spec requires the same Device ID after system/factory-reset, and a stable one
+     * also survives bridge restarts. The bridge lowercases it and replaces characters outside [a-z0-9_-] with '_'.
+     *
+     * This function is static, and is called during add-device after isCompatible(), unless add-device sets
+     * dabDeviceId. If it returns nothing, the bridge uses a random Device ID.
+     *
+     * @param deviceIP The target IP address of the device being onboarded.
+     * @returns {Promise<string|undefined>}
+     */
+    static async getDeviceId(deviceIP){
+        // e.g. return `stb-${await readSerialNumber(deviceIP)}`;
+        return undefined;
+    }
+
+    /**
      * This constructor is called by the Bridge after isTargetDABCompatible() return true, but before any other DAB
      * operation functions are invoked.
      *
@@ -71,9 +87,14 @@ export class PartnerDabDevice extends DabDeviceInterface {
      * @returns interface ListSupportedOperationResponse extends DabResponse {
      *    operations: string [];
      * }
+     * The default lists every DAB operation except operations/list itself. Remove the ones
+     * your device does not support.
      */
     listSupportedOperations = async () => {
-        return this.dabResponse(501, "Not implemented.");
+        const response = await super.listSupportedOperations();
+        // const unsupported = ["voice/list", "voice/set", "voice/send-audio", "voice/send-text"];
+        // response.operations = response.operations.filter((operation) => !unsupported.includes(operation));
+        return response;
     }
 
     /**
@@ -121,6 +142,7 @@ export class PartnerDabDevice extends DabDeviceInterface {
      *    parameters?: string [];
      * }
      * @returns type LaunchApplicationResponse = DabResponse
+     * Answer 200 only after the application has launched (spec section 3.5).
      */
     launchApp = async (data) => {
         return this.dabResponse(501, "Not implemented.");
@@ -161,6 +183,8 @@ export class PartnerDabDevice extends DabDeviceInterface {
      * @returns interface ExitApplicationResponse extends DabResponse {
      *    state: string;
      * }
+     * background true moves the application to BACKGROUND; false or omitted stops it.
+     * Answer 200 only after the application state has changed (spec section 3.5).
      */
     exitApp = async (data) => {
         return this.dabResponse(501, "Not implemented.");
@@ -174,6 +198,7 @@ export class PartnerDabDevice extends DabDeviceInterface {
      *    timeout?: number;
      * }
      * @returns type InstallApplicationResponse = DabResponse
+     * timeout is in seconds. If the installation takes longer, stop it and answer 408.
      */
     installApp = async (data) => {
         return this.dabResponse(501, "Not implemented.");
@@ -184,6 +209,7 @@ export class PartnerDabDevice extends DabDeviceInterface {
      *    appId: string;
      * }
      * @returns type UninstallApplicationResponse = DabResponse
+     * Answer 403 if the uninstallation fails.
      */
     uninstallApp = async (data) => {
         return this.dabResponse(501, "Not implemented.");
@@ -205,6 +231,7 @@ export class PartnerDabDevice extends DabDeviceInterface {
      *    appStoreId?: string;
      * }
      * @returns type InstallApplicationFromAppStoreResponse = DabResponse
+     * Answer 401 if the app store requires the user to log in.
      */
     installAppFromStore = async (data) => {
         return this.dabResponse(501, "Not implemented.");
@@ -235,6 +262,9 @@ export class PartnerDabDevice extends DabDeviceInterface {
      * @returns interface SetPowerModeResponse extends DabResponse {
      *    powerMode: "Active" | "Standby" | "Deep Sleep";
      * }
+     * Answer only after the device is in the requested mode, and include the current
+     * powerMode. The wire value is "Deep Sleep", with a space. DAB must stay reachable
+     * in every power mode.
      */
     setPowerMode = async (data) => {
         return this.dabResponse(501, "Not implemented.");
@@ -270,6 +300,9 @@ export class PartnerDabDevice extends DabDeviceInterface {
      *    logArchive?: string;
      *    remainingChunks?: number;
      * }
+     * To send the archive in chunks, return an array or an async iterable of responses. Each one
+     * is published in order as its own response to the request. Count remainingChunks down to 0
+     * and send the chunks at most 2 seconds apart.
      */
     stopSystemLogCollection = async () => {
         return this.dabResponse(501, "Not implemented.");
@@ -371,6 +404,7 @@ export class PartnerDabDevice extends DabDeviceInterface {
             // DabDeviceInterface handles firing and reporting device telemetry on its own using startDeviceTelemetryImpl
             // As a partner, you just need to implement this callback function and return data
             // This function will be invoked in regular intervals as per the request duration.
+            // Return a TelemetryMessage, e.g. {timestamp: Date.now(), metric: "cpu", value: 12.5}
             return this.dabResponse(501, "Not implemented.");
         })
     };
@@ -403,6 +437,7 @@ export class PartnerDabDevice extends DabDeviceInterface {
 
             logger.debug("App Telemetry callback received by partner for appId:", appId);
             // This function will be invoked in regular intervals as per the request duration.
+            // Return a TelemetryMessage, e.g. {timestamp: Date.now(), metric: "memory", value: 1024}
             return this.dabResponse(501, "Not implemented.");
         })
     };
@@ -467,16 +502,14 @@ export class PartnerDabDevice extends DabDeviceInterface {
      *    };
      *    timeZone: TimeZone [];
      *    screenSaver: boolean;
-     *    screenSaverTimeout: {
-     *       min: int;
-     *       max: int;
-     *    };
+     *    screenSaverMinTimeout: int; // minimum screensaver timeout in seconds, at most 60
      *    personalizedAds: boolean;
      *    highContrastText: boolean;
      *    identifierForAdvertising: boolean;
      *    textToSpeech: boolean;
      * }
      *
+     * Omit the settings the device does not support instead of reporting false or 0.
      * Please refer to DAB Specification for exact details about field formats.
      */
     listSystemSettings = async () => {
@@ -511,6 +544,8 @@ export class PartnerDabDevice extends DabDeviceInterface {
      * }
      *
      * interface GetCurrentSystemSettingsResponse extends DabResponse, SystemSettings {}
+     *
+     * Omit the settings the device does not support instead of reporting false or 0.
      */
     getSystemSettings = async () => {
         return this.dabResponse(501, "Not implemented.");
@@ -566,6 +601,7 @@ export class PartnerDabDevice extends DabDeviceInterface {
      *    entryId: string;
      * }
      * @returns type OpenContentResponse = DabResponse
+     * Answer 200 only after the content is open, and 404 for an unknown entryId.
      */
     openContent = async (data) => {
         return this.dabResponse(501, "Not implemented.");

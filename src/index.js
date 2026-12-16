@@ -1,10 +1,11 @@
 import {Command} from "commander";
 import {DabBridge} from "./bridge.js";
+import {VirtualDabDevice} from "./partner/virtual_dab_device.js";
 
-let bridgeID, brokerURI;
+let bridgeID, brokerURI, virtual;
 parseCLIParams();
 
-const dabBridge = new DabBridge(bridgeID);
+const dabBridge = new DabBridge(bridgeID, virtual ? VirtualDabDevice : undefined);
 await dabBridge.init(brokerURI);
 
 /**
@@ -48,10 +49,16 @@ function parseCLIParams() {
             "Defaults to mqtt://localhost:1883 if unspecified. Example: -b http://192.168.1.123 (Optional)",
             "mqtt://127.0.0.1:1883"
         )
+        .option(
+            "--virtual",
+            "Onboard VirtualDabDevice instead of PartnerDabDevice, a device simulated in memory that needs no " +
+            "hardware. Accepts any IP in add-device. (Optional)"
+        )
         .helpOption("-h, --help", "Display help for command");
     let options = program.parse(process.argv).opts();
     bridgeID = options.bridgeID;
     brokerURI = options.brokerURI;
+    virtual = Boolean(options.virtual);
 
     if (!options.hasOwnProperty("bridgeID"))
         console.log(`Bridge ID not specified. Defaulting to ${bridgeID}`);
@@ -61,4 +68,5 @@ function parseCLIParams() {
 
     console.log(`Bridge ID: ${bridgeID}`);
     console.log(`MQTT Broker URI: ${brokerURI}`);
+    if (virtual) console.log("Device: VirtualDabDevice");
 }
