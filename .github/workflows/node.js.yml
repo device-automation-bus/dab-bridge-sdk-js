@@ -24,3 +24,24 @@ jobs:
 
       - run: npm ci
       - run: npm test
+
+  integration:
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node.js 22.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+
+      - name: Start mosquitto
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mosquitto
+          sudo systemctl start mosquitto
+          timeout 30 bash -c 'until nc -z localhost 1883; do sleep 1; done'
+
+      - run: npm ci
+      - run: npm run test:integration
