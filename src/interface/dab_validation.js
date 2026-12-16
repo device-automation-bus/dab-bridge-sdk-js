@@ -11,18 +11,30 @@ const CONTENT_CATEGORIES = new Set([
 
 const POWER_MODES = new Set(["Active", "Standby", "Deep Sleep"]);
 
+// System settings enums from DAB 2.1 "Operation: List system settings"
+const MATCH_CONTENT_FRAME_RATES = new Set(["EnabledAlways", "EnabledSeamlessOnly", "Disabled"]);
+const HDR_OUTPUT_MODES = new Set(["AlwaysHdr", "HdrOnPlayback", "DisableHdr"]);
+const PICTURE_MODES = new Set(["Standard", "Dynamic", "Movie", "Sports", "FilmMaker", "Game", "Auto"]);
+const AUDIO_OUTPUT_MODES = new Set(["Stereo", "MultichannelPcm", "PassThrough", "Auto"]);
+const AUDIO_OUTPUT_SOURCES = new Set([
+    "NativeSpeaker", "Arc", "EArc", "Optical", "Aux", "WirelessSpeakers", "Auto", "HDMI"
+]);
+const VIDEO_INPUT_SOURCES = new Set([
+    "Tuner", "HDMI1", "HDMI2", "HDMI3", "HDMI4", "Composite", "Component", "USB", "Home", "Cast"
+]);
+
 const SYSTEM_SETTING_VALIDATORS = {
     language: (value) => typeof value === "string" && value.length > 0,
     outputResolution: isOutputResolution,
     memc: (value) => typeof value === "boolean",
     cec: (value) => typeof value === "boolean",
     lowLatencyMode: (value) => typeof value === "boolean",
-    matchContentFrameRate: (value) => typeof value === "string" && value.length > 0,
-    hdrOutputMode: (value) => typeof value === "string" && value.length > 0,
-    pictureMode: (value) => typeof value === "string" && value.length > 0,
-    audioOutputMode: (value) => typeof value === "string" && value.length > 0,
-    audioOutputSource: (value) => typeof value === "string" && value.length > 0,
-    videoInputSource: (value) => typeof value === "string" && value.length > 0,
+    matchContentFrameRate: (value) => MATCH_CONTENT_FRAME_RATES.has(value),
+    hdrOutputMode: (value) => HDR_OUTPUT_MODES.has(value),
+    pictureMode: (value) => PICTURE_MODES.has(value),
+    audioOutputMode: (value) => AUDIO_OUTPUT_MODES.has(value),
+    audioOutputSource: (value) => AUDIO_OUTPUT_SOURCES.has(value),
+    videoInputSource: (value) => VIDEO_INPUT_SOURCES.has(value),
     audioVolume: (value) => Number.isInteger(value),
     mute: (value) => typeof value === "boolean",
     timeZone: (value) => typeof value === "string" && value.length > 0,
@@ -33,7 +45,7 @@ const SYSTEM_SETTING_VALIDATORS = {
     screenSaverTimeout: (value) => Number.isInteger(value),
     personalizedAds: (value) => typeof value === "boolean",
     highContrastText: (value) => typeof value === "boolean",
-    identifierForAdvertising: (value) => value === null || hasText(value)
+    identifierForAdvertising: (value) => typeof value === "string"
 };
 
 function isObject(value) {
@@ -42,6 +54,10 @@ function isObject(value) {
 
 function isStringArray(value) {
     return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+function isArrayOf(values) {
+    return (value) => Array.isArray(value) && value.every((item) => values.has(item));
 }
 
 // Frequency may be fractional, e.g. 59.94 Hz
@@ -146,20 +162,21 @@ export function validateSystemSettingsListResponse(response) {
         memc: (value) => typeof value === "boolean",
         cec: (value) => typeof value === "boolean",
         lowLatencyMode: (value) => typeof value === "boolean",
-        matchContentFrameRate: isStringArray,
-        hdrOutputMode: isStringArray,
-        pictureMode: isStringArray,
-        audioOutputMode: isStringArray,
-        audioOutputSource: isStringArray,
-        videoInputSource: isStringArray,
+        matchContentFrameRate: isArrayOf(MATCH_CONTENT_FRAME_RATES),
+        hdrOutputMode: isArrayOf(HDR_OUTPUT_MODES),
+        pictureMode: isArrayOf(PICTURE_MODES),
+        audioOutputMode: isArrayOf(AUDIO_OUTPUT_MODES),
+        audioOutputSource: isArrayOf(AUDIO_OUTPUT_SOURCES),
+        videoInputSource: isArrayOf(VIDEO_INPUT_SOURCES),
         audioVolume: isRange,
         mute: (value) => typeof value === "boolean",
-        timeZone: (value) => isStringArray(value) || value === true,
+        timeZone: isStringArray,
         textToSpeech: (value) => typeof value === "boolean",
-        brightness: (value) => isRange(value) || typeof value === "boolean",
-        contrast: (value) => isRange(value) || typeof value === "boolean",
+        brightness: isRange,
+        contrast: isRange,
         screenSaver: (value) => typeof value === "boolean",
-        screenSaverTimeout: (value) => isRange(value) || typeof value === "boolean",
+        // Minimum screensaver timeout in seconds, at most 60
+        screenSaverMinTimeout: (value) => Number.isInteger(value) && value >= 0 && value <= 60,
         personalizedAds: (value) => typeof value === "boolean",
         highContrastText: (value) => typeof value === "boolean",
         identifierForAdvertising: (value) => typeof value === "boolean"
@@ -223,25 +240,13 @@ export function validateContentRecommendationsResponse(response) {
 
 export function validateOpenContentRequest(data) {
     if (!isObject(data)) return "openContent request must be an object";
-    if (!hasText(data.entryId) && !hasText(data.contentId)) {
-        return "openContent requires a non-empty entryId (or contentId)";
-    }
+    if (!hasText(data.entryId)) return "openContent.entryId must be a non-empty string";
     return null;
 }
 
 export function validateDeviceInfoResponse(data) {
     if (!isObject(data)) return "deviceInfo response must be an object";
     if (typeof data.status !== "number") return "deviceInfo response.status must be a number";
-    if (Math.floor(data.status / 100) !== 2) return null;
-
-    if (
-        "identifierForAdvertising" in data &&
-        data.identifierForAdvertising !== null &&
-        !hasText(data.identifierForAdvertising)
-    ) {
-        return "deviceInfo.identifierForAdvertising must be a non-empty string when provided";
-    }
-
     return null;
 }
 
